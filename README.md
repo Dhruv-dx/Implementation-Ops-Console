@@ -1,4 +1,4 @@
-# OMAP® Admin Dashboard (Everything-Dashboard)
+# OMAP® Admin Operations Console
 
 A unified admin console that brings four internal tools behind one UI. The home
 screen shows four cards; each opens a full sub-dashboard:
@@ -41,6 +41,7 @@ services/
   close_tickets.py            # Pattern search + concurrent bulk close
   comment_tickets.py          # Bulk internal note / customer reply on Jira tickets
   s3_dumps.py                 # List S3 dump files by agent_id + agent_version_id per env; presigned per-file download + zip of all
+  ec2_scrapers.py             # Custom scraper registry (from the EC2 crontab); list timestamped run folders over SSH and download one (latest by default) as .tar.gz
 static/
   index.html                  # Single-page shell (hash routing: #/chats, #/tickets-automation, #/osd-imap, #/close-tickets, #/comment-tix, #/s3-dumps)
   app.js                       # All view logic, API calls, rendering
@@ -135,6 +136,9 @@ either file and don't see the update, bump the `v=` number in
 - `GET /api/s3-dumps/list?env=&agent_id=&agent_version_id=` - both IDs required; files under `<S3_DUMP_PREFIX_ENV>agents/{agent_id}/versions/{agent_version_id}/clean_files/` (newest first; S3 is asked for that exact prefix, no bucket scan). Returns the metadata (key, name, size, last modified) of every file, plus `total` and `total_size`; no file content
 - `GET /api/s3-dumps/zip?env=&agent_id=&agent_version_id=` - all of those files as one zip (refused above 1 GB total; use the per-file links then)
 - `GET /api/s3-dumps/link?env=&key=` - 5-minute presigned download URL for one object (key must be under the configured prefix)
+- `GET /api/s3-dumps/scrapers` - the custom scrapers running on the EC2 server (the active jobs from its crontab; defined in `services/ec2_scrapers.py` `SCRAPERS`, no SSH needed)
+- `GET /api/s3-dumps/scraper-runs?env=&scraper=` - SSHes into the env's EC2 server (paramiko/SFTP) and lists the scraper's timestamped output folders under `/home/dev-admin/<scraper dir>/data/`, newest first (sorted by last-modified time; the first is flagged `latest`)
+- `GET /api/s3-dumps/scraper-download?env=&scraper=&folder=` - one run folder as a `.tar.gz`; an empty `folder` means the latest run. The server runs `tar -czf -` and streams it back in one round-trip, so it stays fast with many small files. Refused above 1 GB; `.env` files, keys, `.git` and `__pycache__` are excluded; `scraper` must be in the registry and `folder` must exist on the server, so the browser cannot request arbitrary paths
 - `POST /api/comment-tickets/comment` - `{ticket_numbers, comment, mode}`; `mode` is `internal` (internal note) or `reply` (public reply to the customer), via the Jira Service Management request-comment API
 
 ## Environment (`.env`)
@@ -154,6 +158,11 @@ mongo_traces_collection_<env>     # optional, defaults to chats_traces (same dat
 AWS_ACCESS_KEY_ID_<ENV> / AWS_SECRET_ACCESS_KEY_<ENV> / AWS_REGION_<ENV>   # S3 Dumps credentials per env, e.g. _PROD, _DEV (needs s3:ListBucket + s3:GetObject; unsuffixed AWS_* names are a fallback)
 AWS_BUCKET_NAME_<ENV>             # S3 Dumps bucket per env (falls back to AWS_BUCKET_NAME)
 S3_DUMP_PREFIX_<ENV>              # optional key prefix to browse, e.g. dumps/ (falls back to S3_DUMP_PREFIX)
+EC2_SCRAPER_HOSTS_<ENV>           # S3 Dumps custom scraper output: EC2 server IP/host (the first one is used); .env is re-read on every request, no restart needed
+EC2_SSH_USER_<ENV>                # SSH login user, default dev-admin
+EC2_SSH_PASSWORD_<ENV>            # SSH password (use this OR EC2_SSH_KEY_PATH_<ENV>, a private key (.pem) path on the machine running this console)
+EC2_SSH_PORT_<ENV>                # optional, default 22
+EC2_SSH_STRICT_HOST_KEY           # optional; "true" rejects hosts missing from known_hosts (default auto-adds)
 SESSION_URL_BASE_<ENV>            # optional chat-log URL base for Tickets Automation links; defaults to https://platform-<env>.omapagents.ai/... (Prod: https://platform.omapagents.ai/...)
 ```
 

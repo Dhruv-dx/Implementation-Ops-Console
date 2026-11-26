@@ -1,4 +1,4 @@
-"""OMAP(R) Admin Dashboard — unified entry point for the six internal tools:
+"""OMAP(R) Admin Operations Console — unified entry point for the six internal tools:
 Chats Review, Tickets Automation, OSD -> IMAP, Close Tickets, Comment on Tix, S3 Dumps.
 
 Run:  python app.py   (serves http://127.0.0.1:8100)
@@ -18,8 +18,10 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
-from services import chats, close_tickets, comment_tickets, osd_imap, s3_dumps, sharepoint, ticket_automation
+from services import chats, close_tickets, comment_tickets, ec2_scrapers, osd_imap, s3_dumps, sharepoint, ticket_automation
+from services.ec2_scrapers import EC2Error
 from services.jira_common import JiraError
 from services.mongo_common import MongoConfigError
 from services.s3_dumps import S3Error
@@ -28,7 +30,7 @@ from services.sharepoint import SharePointError
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
-app = FastAPI(title="OMAP Admin Dashboard")
+app = FastAPI(title="OMAP® Admin Operations Console")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -40,7 +42,7 @@ async def index():
 def _guard(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
-    except (JiraError, MongoConfigError, SharePointError, S3Error) as e:
+    except (JiraError, MongoConfigError, SharePointError, S3Error, EC2Error) as e:
         raise HTTPException(502, str(e))
     except HTTPException:
         raise
@@ -211,6 +213,33 @@ async def s3_zip(
     zip_path, filename = _guard(s3_dumps.zip_dumps, env, agent_id, agent_version_id)
     return FileResponse(zip_path, media_type="application/zip", filename=filename,
                         background=BackgroundTask(os.remove, zip_path))
+
+
+@app.get("/api/s3-dumps/scrapers")
+async def scraper_list():
+    """The custom scrapers running on the EC2 server (from its crontab)."""
+    return {"scrapers": ec2_scrapers.list_scrapers()}
+
+
+@app.get("/api/s3-dumps/scraper-runs")
+async def scraper_runs(
+    scraper: str = Query(..., description="Scraper id from /scrapers"),
+    env: str = Query("prod", description="dev / qa / uat / prod"),
+):
+    """Timestamped output folders of one scraper on EC2 (SSH/SFTP), newest first."""
+    return await run_in_threadpool(_guard, ec2_scrapers.list_runs, env, scraper)
+
+
+@app.get("/api/s3-dumps/scraper-download")
+async def scraper_download(
+    scraper: str = Query(..., description="Scraper id from /scrapers"),
+    folder: str = Query("", description="Run folder name; empty = latest"),
+    env: str = Query("prod", description="dev / qa / uat / prod"),
+):
+    """One scraper run folder (latest by default) from EC2 as a .tar.gz."""
+    path, filename, _summary = await run_in_threadpool(_guard, ec2_scrapers.download_run, env, scraper, folder)
+    return FileResponse(path, media_type="application/gzip", filename=filename,
+                        background=BackgroundTask(os.remove, path))
 
 
 @app.get("/api/s3-dumps/link")

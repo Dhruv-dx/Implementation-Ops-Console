@@ -3,20 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OMAP&reg; Admin Dashboard</title>
+<title>OMAP&reg; Admin Operations Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=13">
+<link rel="stylesheet" href="/static/style.css?v=15">
 <script src="https://cdn.jsdelivr.net/npm/markdown-it@14/dist/markdown-it.min.js" defer></script>
 </head>
 <body data-view="home">
 
 <header class="topbar">
-  <a class="brand" href="#/" aria-label="OMAP Admin Dashboard home">
-    <span class="brand-logo" aria-hidden="true">O</span>
+  <a class="brand" href="#/" aria-label="OMAP Admin Operations Console home">
+    <span class="brand-logo"><img src="/static/omap-access-logo.svg" alt="OMAP"></span>
     <span>
-      <span class="brand-name">OMAP&reg; Admin Dashboard</span><br>
+      <span class="brand-name">OMAP&reg; Admin Operations Console</span><br>
       <span class="brand-sub">by AltaDX</span>
     </span>
   </a>
@@ -376,6 +376,22 @@
       </button>
     </div>
   </form>
+
+  <div class="panel" id="s3-scraper-panel">
+    <strong>Custom scraper output (EC2)</strong>
+    <div style="opacity:.7;font-size:.9em;margin:4px 0 12px">Pick a scraper to see its timestamped run folders on the EC2 server. Download the latest run or any earlier one as a zip.</div>
+    <div class="form-row">
+      <div class="field grow-2">
+        <label for="s3-scraper-select">Scraper</label>
+        <select id="s3-scraper-select"><option value="">Loading scrapers...</option></select>
+      </div>
+      <button class="btn btn-primary" type="button" id="s3-scraper-latest" disabled>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+        Download latest
+      </button>
+    </div>
+    <div id="s3-scraper-runs" style="margin-top:12px"></div>
+  </div>
 
   <div id="s3-stats" class="stats-row" hidden></div>
   <div id="s3-results"></div>

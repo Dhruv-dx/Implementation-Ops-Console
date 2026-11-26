@@ -72,14 +72,15 @@ body {
   text-decoration: none; color: var(--text);
   justify-self: start; min-width: 0;
 }
+/* The logo is crimson on transparent, so it sits on a light chip to stay readable on the dark topbar */
 .brand-logo {
-  width: 36px; height: 36px; border-radius: 10px;
-  display: grid; place-items: center;
-  background: linear-gradient(150deg, #8385f5, var(--primary) 55%, #4338ca);
-  box-shadow: 0 3px 10px -2px rgba(99,102,241,.55), inset 0 1px 0 rgba(255,255,255,.25);
-  color: #fff; flex-shrink: 0;
-  font: 800 17px/1 var(--font); letter-spacing: -0.02em;
+  padding: 6px 12px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff;
+  box-shadow: 0 3px 10px -2px rgba(0,0,0,.45);
+  flex-shrink: 0;
 }
+.brand-logo img { height: 32px; width: auto; max-width: none; display: block; }
 .brand-name { font-weight: 700; font-size: 15px; letter-spacing: .01em; }
 .brand-sub { font-size: 12px; color: var(--text-muted); }
 

@@ -1,4 +1,4 @@
-/* OMAP(R) Admin Dashboard — SPA logic (hash routing + module views) */
+/* OMAP(R) Admin Operations Console — SPA logic (hash routing + module views) */
 "use strict";
 
 /* ---------------- Routing ---------------- */
@@ -19,7 +19,7 @@ function route() {
   document.getElementById(`view-${r.view}`).classList.add("active");
   document.body.dataset.view = r.view;
   document.getElementById("crumb-current").textContent = r.title;
-  document.title = r.title ? `${r.title} · OMAP® Admin Dashboard` : "OMAP® Admin Dashboard";
+  document.title = r.title ? `${r.title} · OMAP® Admin Operations Console` : "OMAP® Admin Operations Console";
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
@@ -915,6 +915,88 @@ $("s3-form").addEventListener("submit", async (e) => {
     setLoading($("s3-submit"), false);
   }
 });
+
+/* ---- Custom scraper output on EC2 ---- */
+const scraperSelect = $("s3-scraper-select");
+const scraperLatestBtn = $("s3-scraper-latest");
+const scraperRuns = $("s3-scraper-runs");
+
+async function loadScraperList() {
+  try {
+    const data = await api("/api/s3-dumps/scrapers");
+    scraperSelect.innerHTML = `<option value="">Select a scraper...</option>` +
+      data.scrapers.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("");
+  } catch (err) {
+    scraperSelect.innerHTML = `<option value="">Could not load scrapers</option>`;
+  }
+}
+loadScraperList();
+
+async function downloadScraperZip(btn, folder) {
+  const scraper = scraperSelect.value;
+  if (!scraper) return;
+  setLoading(btn, true);
+  toast(`Pulling ${folder || "latest run"} from ${s3Env.toUpperCase()} EC2, this can take a moment...`, "info");
+  try {
+    const res = await fetch(`/api/s3-dumps/scraper-download?env=${s3Env}&scraper=${encodeURIComponent(scraper)}` +
+      `&folder=${encodeURIComponent(folder || "")}`);
+    if (!res.ok) {
+      let msg = `Request failed (${res.status})`;
+      try { msg = (await res.json()).detail || msg; } catch (_) { /* non-JSON error body */ }
+      throw new Error(msg);
+    }
+    const m = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") || "");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = m ? m[1] : "scraper_run.zip";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast(`Download started: ${a.download}`, "success");
+  } catch (err) {
+    toast(`Scraper download failed: ${err.message}`, "error");
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+async function loadScraperRuns() {
+  const scraper = scraperSelect.value;
+  const env = s3Env;
+  scraperLatestBtn.disabled = !scraper;
+  if (!scraper) { scraperRuns.innerHTML = ""; return; }
+  scraperRuns.innerHTML = skeleton(3);
+  try {
+    const data = await api(`/api/s3-dumps/scraper-runs?env=${env}&scraper=${encodeURIComponent(scraper)}`);
+    if (env !== s3Env || scraper !== scraperSelect.value) return; // selection changed while loading
+    if (!data.runs.length) {
+      scraperRuns.innerHTML = stateBox("No runs yet", "This scraper has no output folders on the server.");
+      return;
+    }
+    scraperRuns.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Run folder</th><th>Last modified</th><th></th></tr></thead>
+      <tbody>${data.runs.map(r => `<tr>
+        <td class="mono">${esc(r.name)}${r.latest ? ` <span class="badge">latest</span>` : ""}</td>
+        <td>${esc(new Date(r.modified).toLocaleString())}</td>
+        <td><button class="btn btn-secondary s3-scraper-dl" type="button" data-folder="${esc(r.name)}">${S3_DL_ICON} Download</button></td>
+      </tr>`).join("")}</tbody></table></div>`;
+  } catch (err) {
+    scraperRuns.innerHTML = stateBox("Could not list runs", err.message, true);
+  }
+}
+
+scraperSelect.addEventListener("change", loadScraperRuns);
+scraperLatestBtn.addEventListener("click", () => downloadScraperZip(scraperLatestBtn, ""));
+scraperRuns.addEventListener("click", (e) => {
+  const btn = e.target.closest("button.s3-scraper-dl");
+  if (btn) downloadScraperZip(btn, btn.dataset.folder);
+});
+// runs belong to the environment they were loaded from
+document.querySelectorAll("#s3-env button").forEach(b => b.addEventListener("click", () => {
+  if (scraperSelect.value) loadScraperRuns();
+}));
 
 $("s3-results").addEventListener("click", async (e) => {
   const allBtn = e.target.closest("#s3-dl-all");
